@@ -552,6 +552,7 @@
   "chat.builtinTool.calendar.listEvents": "Encontrar eventos do calendário",
   "chat.builtinTool.calendar.updateEvent": "Atualizar evento do calendário",
   "chat.builtinTool.code.runJs": "Executar JavaScript",
+  "chat.builtinTool.code.workspace": "Executar no espaço de trabalho",
   "chat.builtinTool.file.characters": "Caracteres",
   "chat.builtinTool.file.copyCreated": "Guardado como cópia",
   "chat.builtinTool.file.created": "Ficheiro criado",

@@ -550,6 +550,7 @@
   "chat.builtinTool.calendar.listEvents": "Find calendar events",
   "chat.builtinTool.calendar.updateEvent": "Update calendar event",
   "chat.builtinTool.code.runJs": "Run JavaScript",
+  "chat.builtinTool.code.workspace": "Run in workspace",
   "chat.builtinTool.file.characters": "Characters",
   "chat.builtinTool.file.copyCreated": "Saved as a copy",
   "chat.builtinTool.file.created": "File created",

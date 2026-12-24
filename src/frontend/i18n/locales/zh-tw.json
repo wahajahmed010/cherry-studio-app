@@ -548,6 +548,7 @@
   "chat.builtinTool.calendar.listEvents": "查詢日程",
   "chat.builtinTool.calendar.updateEvent": "修改日程",
   "chat.builtinTool.code.runJs": "執行 JavaScript",
+  "chat.builtinTool.code.workspace": "在工作區執行",
   "chat.builtinTool.file.characters": "字元",
   "chat.builtinTool.file.copyCreated": "已另存副本",
   "chat.builtinTool.file.created": "檔案已建立",
