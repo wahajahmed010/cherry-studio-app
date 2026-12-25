@@ -417,6 +417,7 @@ export function createRuntimePlugins(
       lifetime.abort();
       await downloads.dispose();
       await Promise.allSettled([...pending]);
+      engine.releaseWorkspace?.();
     },
   };
 }
