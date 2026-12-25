@@ -7,8 +7,8 @@ catalog, language runtime or dependency archive is vendored here.
 ## Channel integration
 
 Set `CHERRY_RUNTIME_CHANNEL` to the contents of the producer's `workspace-runner.json` at
-native project generation. A development client with a channel gets the separate `.dev.workspace`
-suffix. Omitting the variable leaves regular clients unchanged and the entry hidden.
+native project generation. Development builds keep the standard `.dev` app identity with
+or without a channel. Omitting the variable keeps the entry hidden.
 
 - On iOS 27.2 and later, JavaScriptCore reads the host, kernel and root filesystem from
   `CherryWorkspace.bundle` in the app. The plugin also includes each approved catalog. Set
@@ -17,11 +17,12 @@ suffix. Omitting the variable leaves regular clients unchanged and the entry hid
   validates their digests, checks host approval, and copies each unique object once. It writes
   the default Linux version and included digests to the signed `CherryWorkspaceRunner` property.
   A missing or damaged bundled object fails closed. Updating it requires an app build.
-- The `development-workspace`, `production-test-google-play` and `production-google-play` Android
-  profiles place the pins in the base app and build the on-demand `workspaceengine` feature.
-  The feature owns Javet and V8. A confirmed install requests the feature when missing. Opening the list, probing an
-  existing install or executing a project cannot request a split. The host requires API 37
-  or newer and arm64. Standalone APK builds have no engine provider.
+- The Android `development` APK includes the arm64 V8 engine when a channel is configured.
+  It loads the engine directly from the app. The `production-test-google-play` and
+  `production-google-play` profiles package the same engine in the on-demand `workspaceengine`
+  feature. Only a confirmed install can request the missing feature. Both paths require API 37
+  or newer and arm64, ship the catalog pins and download the Linux base on demand. Standalone
+  production APKs have no engine provider.
 - The JSON object supplies numeric `protocol` (1), guest `architecture`, numeric `kernelAbi`,
   `hosts` (approved host script SHA-256 digests) and `catalogs` (current catalog first, then
   accepted older pins). Each catalog pin follows the
@@ -125,12 +126,11 @@ The native app includes no Node, Python or project packages. The first approved 
 creates a private writable image and runs offline checks. An app upgrade reuses existing images
 and project journals. Retiring a pin requires explicit migration of its projects first.
 
-For isolated development validation, serve the staged files locally at
+For local development, serve the staged files at
 `http://127.0.0.1:18867/CherryHQ/cherry-studio-app/releases/download/<tag>/<name>` and
 start the development client bundler with `EXPO_PUBLIC_RUNTIME_FIXTURE=1`. On an Android
-emulator, reverse this port and install the debug app bundle via bundletool with
-[local testing](https://developer.android.com/guide/playcore/feature-delivery/on-demand).
-This exercises the split installation API locally. Verify real Play delivery separately.
+emulator, reverse this port and install the development APK directly. Check on-demand engine
+delivery separately with a Google Play test build.
 
 The host receives file handles by name. Only package installation uses the socket bridge and
 the selected service in `registries.json`. The guest terminates TLS. A package that needs another

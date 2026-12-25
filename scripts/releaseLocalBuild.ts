@@ -1542,7 +1542,7 @@ export async function runLocalReleaseBuild(options: RunLocalReleaseBuildOptions)
             }
         : {}),
     };
-    // The batch shares one prepared channel. Standalone APKs have no engine provider.
+    // The release batch shares one prepared channel. Production APKs lack an engine provider.
     if (target.ext === 'apk') delete buildEnv.CHERRY_RUNTIME_CHANNEL;
     if (target.platform !== 'ios') delete buildEnv.CHERRY_RUNTIME_ASSETS;
     delete buildEnv.EAS_LOCAL_BUILD_ARTIFACT_PATH;

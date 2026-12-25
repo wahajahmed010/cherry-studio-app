@@ -15,6 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import withWorkspaceRunner from '../../plugins/withWorkspaceRunner';
 import { stageIosBase, bundleName } from '../../plugins/withWorkspaceRunner/ios';
 import { prepareRuntimeBuild } from '../runtimePlugins/prepare';
 import { stageRuntime } from '../runtimePlugins/stage';
@@ -128,6 +129,71 @@ describe('runtime plugin channel', () => {
     expect(() => stageIosBase(current, '', project)).toThrow('Missing');
   });
 
+  describe('native project configuration', () => {
+    const original = process.env;
+    afterEach(() => {
+      process.env = original;
+    });
+
+    it.each([
+      ['development', 'embedded'],
+      ['production-google-play', 'play'],
+      ['production-test-google-play', 'play'],
+    ])('binds the %s engine to the approved Android channel', async (profile, engine) => {
+      const json = JSON.stringify(stage(linux));
+      process.env = { ...original, EAS_BUILD_PROFILE: profile, CHERRY_RUNTIME_CHANNEL: json };
+      // Exercise the registered Expo mods on a synthetic project without invoking prebuild.
+      const { android } = withWorkspaceRunner({}).mods;
+      const modRequest = { platformProjectRoot: input };
+      const properties = await android.gradleProperties({ modRequest, modResults: [] });
+      expect(properties.modResults).toContainEqual({
+        type: 'property',
+        key: 'cherry.workspaceEngine',
+        value: engine,
+      });
+      if (engine === 'play') {
+        const gradle = await android.appBuildGradle({ modRequest, modResults: { contents: '' } });
+        expect(gradle.modResults.contents).toContain(
+          "android.dynamicFeatures += [':workspaceengine']",
+        );
+      } else {
+        expect(android.settingsGradle).toBeUndefined();
+        expect(android.appBuildGradle).toBeUndefined();
+        expect(android.strings).toBeUndefined();
+      }
+      await android.dangerous({ modRequest });
+      expect(readFileSync(join(input, 'app/src/main/assets/workspace-runner.json'), 'utf8')).toBe(
+        json,
+      );
+    });
+
+    it('stages the approved iOS base under the standard development profile', async () => {
+      const channel = stage(linux);
+      process.env = {
+        ...original,
+        EAS_BUILD_PROFILE: 'development',
+        CHERRY_RUNTIME_CHANNEL: JSON.stringify(channel),
+        CHERRY_RUNTIME_ASSETS: output,
+      };
+      const { ios } = withWorkspaceRunner({}).mods;
+      const modRequest = { projectRoot: input, platformProjectRoot: input, projectName: 'Cherry' };
+      const plist = await ios.infoPlist({ modRequest, modResults: {} });
+      const { bundle, ...iosChannel } = JSON.parse(plist.modResults.CherryWorkspaceRunner);
+      expect(iosChannel).toEqual(channel);
+      expect(bundle.version).toBe(linux.version);
+    });
+
+    it('leaves unconfigured clients and standalone production APKs without a delivery provider', () => {
+      process.env = { ...original, EAS_BUILD_PROFILE: 'development', CHERRY_RUNTIME_CHANNEL: '' };
+      expect(withWorkspaceRunner({}).mods).toBeUndefined();
+      process.env.CHERRY_RUNTIME_CHANNEL = JSON.stringify(stage(linux));
+      for (const profile of ['production', 'production-test', 'production-domestic-stores']) {
+        process.env.EAS_BUILD_PROFILE = profile;
+        expect(withWorkspaceRunner({}).mods.android).toBeUndefined();
+      }
+    });
+  });
+
   describe('native package verification', () => {
     function mockArchive(entries: Map<string, Buffer>) {
       jest
@@ -143,30 +209,36 @@ describe('runtime plugin channel', () => {
         });
     }
 
-    it('rejects AABs without the arm64 feature or with stale host approval', () => {
+    it.each(['apk', 'aab'])('requires the correct arm64 engine and channel in the %s', (format) => {
       const channel = stage(linux);
       const env: NodeJS.ProcessEnv = {
         NODE_ENV: 'test',
         CHERRY_RUNTIME_CHANNEL: JSON.stringify(channel),
       };
-      const pins = 'base/assets/workspace-runner.json';
+      const split = format === 'aab';
+      const pins = split ? 'base/assets/workspace-runner.json' : 'assets/workspace-runner.json';
       const manifest = 'workspaceengine/manifest/AndroidManifest.xml';
-      const entries = new Map([
-        [pins, readFileSync(join(output, 'workspace-runner.json'))],
-        [manifest, Buffer.from('manifest')],
-      ]);
+      const lib = 'lib/arm64-v8a/libjavet-v8-android.v.6.0.5.so';
+      const engine = split ? 'workspaceengine/' + lib : lib;
+      const misplaced = split ? 'base/' + lib : 'workspaceengine/' + lib;
+      const entries = new Map<string, Buffer>();
       mockArchive(entries);
-      const verify = () => verifyRuntimePackage('test.aab', env);
+      const verify = () => verifyRuntimePackage('test.' + format, env);
+      if (split) {
+        expect(verify).toThrow('split');
+        entries.set(manifest, Buffer.from('manifest'));
+      }
       expect(verify).toThrow('arm64');
-      entries.set(
-        'workspaceengine/lib/arm64-v8a/libjavet-v8-android.v.6.0.5.so',
-        Buffer.from('engine'),
-      );
+      entries.set(misplaced, Buffer.from('wrong location'));
+      expect(verify).toThrow('arm64');
+      entries.set(engine, Buffer.from('engine'));
+      expect(verify).toThrow('arm64');
+      entries.delete(misplaced);
+      expect(verify).toThrow('Missing entry');
+      entries.set(pins, readFileSync(join(output, 'workspace-runner.json')));
       verify();
       entries.set(pins, Buffer.from(JSON.stringify({ ...channel, hosts: [] })));
       expect(verify).toThrow('channel mismatch');
-      entries.delete(manifest);
-      expect(verify).toThrow('split');
     });
 
     it('compares the IPA plist and every embedded object against the approved input bytes', () => {

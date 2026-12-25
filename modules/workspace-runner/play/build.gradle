@@ -11,5 +11,6 @@ android {
 dependencies {
   implementation project(':app')
   compileOnly project(':cherrystudio-workspace-runner')
-  implementation 'com.caoccao.javet:javet-v8-android:6.0.5'
 }
+
+apply from: '../v8/engine.gradle'

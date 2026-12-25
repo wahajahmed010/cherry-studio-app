@@ -32,15 +32,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     throw new Error(`Invalid REPORTING_ENABLED: ${reportingSetting}. Expected true or false.`);
   }
 
-  const runtimeChannel = process.env.CHERRY_RUNTIME_CHANNEL;
-  const isolatedRuntime = profile === 'development' && !!runtimeChannel;
-  const suffix = isolatedRuntime
-    ? '.dev.workspace'
-    : profile === 'development'
-      ? '.dev'
-      : profile === 'preview'
-        ? '.preview'
-        : '';
+  const suffix = profile === 'development' ? '.dev' : profile === 'preview' ? '.preview' : '';
   const bundleIdentifier = `${config.ios!.bundleIdentifier}${suffix}`;
   const groupIdentifier = `group.${bundleIdentifier}`;
   const widgetBundleIdentifier = `${bundleIdentifier}.ExpoWidgetsTarget`;

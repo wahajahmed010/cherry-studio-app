@@ -16,8 +16,6 @@ on:
         options:
           - android-dev
           - ios-dev
-          - android-workspace
-          - ios-workspace
           - ios-simulator
           - android-production
 
@@ -52,7 +50,7 @@ jobs:
 
       - name: Prepare workspace runtime
         id: workspace
-        if: inputs.target == 'android-workspace' || inputs.target == 'ios-workspace'
+        if: vars.CHERRY_RUNTIME_INPUT_SHA256 != '' && (inputs.target == 'android-dev' || inputs.target == 'ios-dev')
         uses: ./branch-source/.github/actions/prepare-workspace
         with:
           inputs_sha256: ${{ vars.CHERRY_RUNTIME_INPUT_SHA256 }}
@@ -82,16 +80,6 @@ jobs:
               profile=development
               extension=ipa
               ;;
-            android-workspace)
-              platform=android
-              profile=development-workspace
-              extension=aab
-              ;;
-            ios-workspace)
-              platform=ios
-              profile=development-workspace
-              extension=ipa
-              ;;
             ios-simulator)
               platform=ios
               profile=development-simulator
@@ -116,7 +104,7 @@ jobs:
           output_dir="$(mktemp -d "$RUNNER_TEMP/branch-build.XXXXXX")"
           output="$output_dir/$name.$extension"
           pnpm build:local --platform "$platform" --profile "$profile" --non-interactive --output "$output"
-          if [[ "$BUILD_TARGET" == *-workspace ]]; then
+          if [[ -n "$CHERRY_RUNTIME_CHANNEL" ]]; then
             node --import tsx scripts/verifyRuntimePackage.ts "$output"
           fi
           printf 'path=%s\n' "$output" >> "$GITHUB_OUTPUT"

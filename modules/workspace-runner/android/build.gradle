@@ -4,9 +4,10 @@ plugins {
 }
 group = 'expo.modules.workspacerunner'
 version = '1.0.0'
-def workspacePlay = project.findProperty('cherry.workspacePlay') == 'true'
+def engine = project.findProperty('cherry.workspaceEngine')
+def delivery = engine in ['play', 'embedded'] ? engine : 'standalone'
 android {
-  sourceSets.main.java.srcDir(workspacePlay ? 'src/play/java' : 'src/standalone/java')
+  sourceSets.main.java.srcDir("src/${delivery}/java")
   namespace 'expo.modules.workspacerunner'
   defaultConfig {
     versionCode 1
@@ -15,7 +16,9 @@ android {
   }
 }
 
-if (workspacePlay) {
+if (delivery == 'embedded') {
+  apply from: '../v8/engine.gradle'
+} else if (delivery == 'play') {
   dependencies {
     implementation 'com.google.android.play:feature-delivery:2.1.0'
   }

@@ -1,0 +1,5 @@
+android.sourceSets.main.java.srcDir('../v8/src/main/java')
+
+dependencies {
+  implementation 'com.caoccao.javet:javet-v8-android:6.0.5'
+}

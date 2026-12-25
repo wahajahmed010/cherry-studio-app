@@ -106,6 +106,7 @@ test('only a signed iOS configuration supplies bundle paths and version pins', (
 test.each([
   ['ios', 'ios-jsc'],
   ['android', 'android-play'],
+  ['android', 'android-v8'],
   ['android', 'android-companion'],
 ])(
   '%s %s forwards opaque object references and guest checks without host paths',

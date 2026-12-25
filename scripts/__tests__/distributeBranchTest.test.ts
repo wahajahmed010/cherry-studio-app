@@ -686,10 +686,10 @@ describe('test build configuration and test-build.yml invariants', () => {
   });
 
   it.each([
-    ['android-workspace', 'android', 'aab', 'android-aab'],
-    ['ios-workspace', 'ios', 'ipa', 'ios-ipa'],
+    ['android-dev', 'android', 'apk', 'android-apk'],
+    ['ios-dev', 'ios', 'ipa', 'ios-ipa'],
   ])(
-    'routes %s to an isolated artifact without store distribution',
+    'keeps %s as a directly installable development artifact',
     (target, platform, extension, inspectKind) => {
       const workflow = parseYaml(
         readFileSync(join(REPO_ROOT, '.github/workflows/test-build.yml'), 'utf8'),
@@ -717,25 +717,53 @@ describe('test build configuration and test-build.yml invariants', () => {
       );
       expect(fields).toMatchObject({
         platform,
-        profile: 'development-workspace',
+        profile: 'development',
         extension,
         inspect_kind: inspectKind,
         distribute_mode: 'artifact',
         expected_channel: '',
       });
-      const previous = process.env;
-      try {
-        process.env = { ...previous, PROFILE: 'development', CHERRY_RUNTIME_CHANNEL: '{}' };
-        const app = configureApp({ config: appConfig.expo } as unknown as ConfigContext);
-        expect(app.ios?.bundleIdentifier).toBe(
-          appConfig.expo.ios.bundleIdentifier + '.dev.workspace',
-        );
-        expect(app.android?.package).toBe(appConfig.expo.android.package + '.dev.workspace');
-      } finally {
-        process.env = previous;
-      }
     },
   );
+
+  it('prepares and verifies development plugins through the existing Branch Build menu', () => {
+    const workflow = parseYaml(
+      readFileSync(join(REPO_ROOT, '.github/workflows/branch-build.yml'), 'utf8'),
+    );
+    expect(workflow.on.workflow_dispatch.inputs.target.options).toEqual([
+      'android-dev',
+      'ios-dev',
+      'ios-simulator',
+      'android-production',
+    ]);
+    const steps = workflow.jobs.build.steps;
+    const prepare = steps.find((step: { id: string }) => step.id === 'workspace');
+    expect(prepare.if).toContain("inputs.target == 'android-dev'");
+    expect(prepare.if).toContain("inputs.target == 'ios-dev'");
+    expect(prepare.with.inputs_sha256).toBe('${{ vars.CHERRY_RUNTIME_INPUT_SHA256 }}');
+    const build = steps.find((step: { id: string }) => step.id === 'build');
+    expect(build.env.CHERRY_RUNTIME_CHANNEL).toBe('${{ steps.workspace.outputs.channel }}');
+    expect(build.env.CHERRY_RUNTIME_ASSETS).toBe('${{ steps.workspace.outputs.assets }}');
+    expect(build.run).toContain('scripts/verifyRuntimePackage.ts');
+  });
+
+  it('keeps the same development app, widget, group and URL scheme with a workspace channel', () => {
+    const previous = process.env;
+    try {
+      process.env = { ...previous, PROFILE: 'development' };
+      delete process.env.CHERRY_RUNTIME_CHANNEL;
+      const configure = () => configureApp({ config: appConfig.expo } as unknown as ConfigContext);
+      const ordinary = configure();
+      process.env.CHERRY_RUNTIME_CHANNEL = '{}';
+      const app = configure();
+      expect(app.ios?.bundleIdentifier).toBe(appConfig.expo.ios.bundleIdentifier + '.dev');
+      expect(app.android?.package).toBe(appConfig.expo.android.package + '.dev');
+      expect(app.scheme).toBe('cherrystudio-dev');
+      expect(app).toEqual(ordinary);
+    } finally {
+      process.env = previous;
+    }
+  });
 
   it('uses pure workflow_dispatch and isolates local-test from local-release in test-build.yml', () => {
     const rawWorkflow = readFileSync(join(REPO_ROOT, '.github/workflows/test-build.yml'), 'utf8');
@@ -771,8 +799,6 @@ describe('test build configuration and test-build.yml invariants', () => {
       'ios-testflight',
       'android-dev',
       'ios-dev',
-      'android-workspace',
-      'ios-workspace',
     ]);
     expect(workflow.on?.workflow_dispatch?.inputs?.environment).toBeUndefined();
 

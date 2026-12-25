@@ -15,19 +15,23 @@ export function verifyRuntimePackage(path: string, env: NodeJS.ProcessEnv) {
     encoding: 'utf8',
     maxBuffer: 16 * 1024 * 1024,
   }).split(/\r?\n/);
-  if (extname(path) === '.aab') {
-    if (
-      !entries.includes('workspaceengine/manifest/AndroidManifest.xml') ||
-      !entries.some((name) =>
-        /^workspaceengine\/lib\/arm64-v8a\/libjavet-v8-android[^/]*\.so$/.test(name),
-      )
-    )
-      throw new Error('Missing Android workspace engine split or arm64 V8 library');
-    const actual = JSON.parse(read('base/assets/workspace-runner.json').toString());
+  const extension = extname(path);
+  if (extension === '.apk' || extension === '.aab') {
+    const split = extension === '.aab';
+    if (split && !entries.includes('workspaceengine/manifest/AndroidManifest.xml'))
+      throw new Error('Missing Android workspace engine split');
+    const engines = entries.filter((name) =>
+      /(^|\/)lib\/arm64-v8a\/libjavet-v8-android[^/]*\.so$/.test(name),
+    );
+    const directory = (split ? 'workspaceengine/' : '') + 'lib/arm64-v8a/';
+    if (engines.length !== 1 || !engines[0]!.startsWith(directory))
+      throw new Error('Expected one Android arm64 V8 library in ' + directory);
+    const pins = (split ? 'base/' : '') + 'assets/workspace-runner.json';
+    const actual = JSON.parse(read(pins).toString());
     if (!isDeepStrictEqual(actual, expected)) throw new Error('Android workspace channel mismatch');
     return;
   }
-  if (extname(path) !== '.ipa') throw new Error('Expected a workspace AAB or IPA');
+  if (extension !== '.ipa') throw new Error('Expected a workspace APK, AAB or IPA');
   const roots = entries.filter((entry) => /^Payload\/[^/]+\.app\/Info\.plist$/.test(entry));
   if (roots.length !== 1) throw new Error('Expected one workspace app in the IPA');
   const plist = execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', '-'], {

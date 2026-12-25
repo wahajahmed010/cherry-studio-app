@@ -47,7 +47,7 @@ export type RuntimePluginEngine = {
 const FileUri = z.string().regex(/^file:\/\/\/[^/?#][^?#]*$/);
 const Configuration = z.object({
   protocol: z.literal(1),
-  host: z.enum(['ios-jsc', 'android-play', 'android-companion']),
+  host: z.enum(['ios-jsc', 'android-play', 'android-v8', 'android-companion']),
   architecture: z.string().min(1),
   kernelAbi: z.int().positive(),
   fingerprint: z.string().min(1),

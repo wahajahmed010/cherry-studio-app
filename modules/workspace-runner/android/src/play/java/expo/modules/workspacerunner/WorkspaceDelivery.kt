@@ -14,7 +14,7 @@ import com.google.android.play.core.splitinstall.SplitInstallSessionState
 internal object WorkspaceDelivery {
   private const val FEATURE = "workspaceengine"
 
-  fun available(): Boolean = true
+  const val host = "android-play"
 
   /** Runs only on the operation thread. Never initiate a download on an offline reopen. */
   fun load(context: Context, activity: Activity?, install: Boolean): ClassLoader {

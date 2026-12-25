@@ -20,8 +20,6 @@ on:
           - ios-testflight
           - android-dev
           - ios-dev
-          - android-workspace
-          - ios-workspace
       config_service_origin:
         description: Optional CONFIG_SERVICE_ORIGIN override (bare HTTPS origin; defaults to local-test secret)
         required: false
@@ -109,18 +107,9 @@ jobs:
               expected_channel=''
               distribute_mode=artifact
               ;;
-            android-workspace)
-              platform=android
-              profile=development-workspace
-              extension=aab
-              inspect_kind=android-aab
-              expected_channel=''
-              distribute_mode=artifact
-              ;;
-            ios-dev|ios-workspace)
+            ios-dev)
               platform=ios
               profile=development
-              if [[ "$target" == ios-workspace ]]; then profile=development-workspace; fi
               extension=ipa
               inspect_kind=ios-ipa
               expected_channel=''
@@ -243,12 +232,12 @@ jobs:
       - name: Prepare workspace runtime
         id: workspace
         if: >-
-          endsWith(needs.validate.outputs.target, '-workspace') ||
+          (needs.validate.outputs.profile == 'development' && vars.CHERRY_RUNTIME_INPUT_SHA256 != '') ||
           (vars.CHERRY_RUNTIME_TEST_INPUT_SHA256 != '' &&
           (needs.validate.outputs.target == 'android-test-google-play' || needs.validate.outputs.target == 'ios-testflight'))
         uses: ./.github/actions/prepare-workspace
         with:
-          inputs_sha256: ${{ !endsWith(needs.validate.outputs.target, '-workspace') && vars.CHERRY_RUNTIME_TEST_INPUT_SHA256 || vars.CHERRY_RUNTIME_INPUT_SHA256 }}
+          inputs_sha256: ${{ needs.validate.outputs.profile == 'development' && vars.CHERRY_RUNTIME_INPUT_SHA256 || vars.CHERRY_RUNTIME_TEST_INPUT_SHA256 }}
 
       - name: Build test package
         id: build
@@ -286,7 +275,7 @@ jobs:
           artifact_name="$name.$EXTENSION"
           output="$output_dir/$artifact_name"
           pnpm build:local --platform "$PLATFORM" --profile "$PROFILE_NAME" --non-interactive --output "$output"
-          if [[ "$BUILD_TARGET" == *-workspace || -n "$CHERRY_RUNTIME_CHANNEL" ]]; then
+          if [[ -n "$CHERRY_RUNTIME_CHANNEL" ]]; then
             node --import tsx scripts/verifyRuntimePackage.ts "$output"
           fi
           {
@@ -312,7 +301,6 @@ jobs:
         run: |
           case "$PROFILE_NAME" in
             development) suffix=.dev ;;
-            development-workspace) suffix=.dev.workspace ;;
             *) suffix='' ;;
           esac
           expected_android_pkg="$(node -p 'require("./app.json").expo.android.package')$suffix"

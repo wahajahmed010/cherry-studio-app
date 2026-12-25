@@ -17,7 +17,7 @@ import java.nio.channels.SocketChannel;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Compiled by the optional signed Play feature, never linked into the base Android library. */
+/** Shared by the development APK and the on-demand Play feature. */
 public final class WorkspaceV8 implements WorkspaceFiles.Engine {
   // The serial worker owns the realm. Only cancellation can arrive from another thread.
   private V8Runtime current;

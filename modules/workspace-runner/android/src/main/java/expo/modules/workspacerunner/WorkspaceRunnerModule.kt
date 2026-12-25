@@ -28,7 +28,8 @@ private class Channel(context: Context) {
   val root = File(context.noBackupFilesDir.canonicalFile, "workspace-runtime")
   private val metadata = JSONObject(context.assets.open("workspace-runner.json").bufferedReader().use { it.readText() })
   val hosts: JSONArray = metadata.getJSONArray("hosts")
-  init { require(hosts.length() > 0 && WorkspaceDelivery.available()) }
+  private val host = requireNotNull(WorkspaceDelivery.host)
+  init { require(hosts.length() > 0) }
 
   fun newEngine(loader: ClassLoader): WorkspaceFiles.Engine =
     Class.forName("expo.modules.workspacerunner.WorkspaceV8", true, loader)
@@ -38,7 +39,7 @@ private class Channel(context: Context) {
   fun configuration(context: Context): Any? {
     val build = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
     metadata.remove("hosts")
-    metadata.put("host", "android-play")
+    metadata.put("host", host)
     metadata.put("privateRoot", Uri.fromFile(root).toString())
     metadata.put("fingerprint", "$build/${Build.FINGERPRINT}")
     return toBridge(metadata)

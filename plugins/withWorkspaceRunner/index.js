@@ -50,12 +50,28 @@ module.exports = function withWorkspaceRunner(config) {
     }
     return mod;
   });
-  if (
-    !['development-workspace', 'production-google-play', 'production-test-google-play'].includes(
-      process.env.EAS_BUILD_PROFILE,
-    )
-  )
-    return config;
+  const profile = process.env.EAS_BUILD_PROFILE ?? process.env.PROFILE;
+  const play = ['production-google-play', 'production-test-google-play'].includes(profile);
+  if (!play && profile !== 'development') return config;
+  if (play) config = withPlayDelivery(config);
+  config = withGradleProperties(config, (mod) => {
+    const key = 'cherry.workspaceEngine';
+    mod.modResults = mod.modResults.filter((item) => item.key !== key);
+    mod.modResults.push({ type: 'property', key, value: play ? 'play' : 'embedded' });
+    return mod;
+  });
+  return withDangerousMod(config, [
+    'android',
+    async (mod) => {
+      const assets = path.join(mod.modRequest.platformProjectRoot, 'app/src/main/assets');
+      await fs.mkdir(assets, { recursive: true });
+      await fs.writeFile(path.join(assets, 'workspace-runner.json'), channel);
+      return mod;
+    },
+  ]);
+};
+
+function withPlayDelivery(config) {
   config = withSettingsGradle(config, (mod) => {
     mod.modResults.contents = appendOnce(
       mod.modResults.contents,
@@ -70,25 +86,11 @@ module.exports = function withWorkspaceRunner(config) {
     );
     return mod;
   });
-  config = withGradleProperties(config, (mod) => {
-    mod.modResults = mod.modResults.filter((item) => item.key !== 'cherry.workspacePlay');
-    mod.modResults.push({ type: 'property', key: 'cherry.workspacePlay', value: 'true' });
-    return mod;
-  });
-  config = withStringsXml(config, (mod) => {
+  return withStringsXml(config, (mod) => {
     mod.modResults = AndroidConfig.Strings.setStringItem(
       [{ $: { name: 'workspace_engine_name', translatable: 'false' }, _: 'Cherry Studio · Linux' }],
       mod.modResults,
     );
     return mod;
   });
-  return withDangerousMod(config, [
-    'android',
-    async (mod) => {
-      const assets = path.join(mod.modRequest.platformProjectRoot, 'app/src/main/assets');
-      await fs.mkdir(assets, { recursive: true });
-      await fs.writeFile(path.join(assets, 'workspace-runner.json'), channel);
-      return mod;
-    },
-  ]);
-};
+}

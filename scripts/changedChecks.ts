@@ -283,8 +283,9 @@ const APP_CONTRACT_RULES: readonly NonImportMappingRule[] = [
     tests: ['scripts/__tests__/stageRuntimePlugins.test.ts'],
   },
   {
-    description: 'Test build target selection and distribution',
-    matches: (file) => file === '.github/workflows/test-build.yml',
+    description: 'Branch and test build target selection and distribution',
+    matches: (file) =>
+      file === '.github/workflows/branch-build.yml' || file === '.github/workflows/test-build.yml',
     tests: ['scripts/__tests__/distributeBranchTest.test.ts'],
   },
   {
