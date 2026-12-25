@@ -46,6 +46,44 @@ Use an updated host from the producer below and sign its new digest into the cha
 reuse. Older pinned host scripts still run one command per instance. They cannot opt in through
 a project or an over-the-air change.
 
+## Runner inputs
+
+Configure the Mac Studio once with an approved input archive. Its SHA-256 identifies the reviewed
+toolchain and Linux inputs independently of the branch being built. Start from the extracted
+tools and recipe below. The tar root contains these directories.
+
+- `tools/` contains `unkernel/`, `fast-text-encoding/`, `web-streams-polyfill/` and `esbuild/`.
+  Include a working, executable `esbuild/bin/esbuild` for the runner architecture.
+- `input/` contains `recipe.json`, the root image and the declared Alpine packages. Give the
+  recipe a plugin tag prefix such as `cherry-runtime`. Reserve `host.js` and `kernel.wasm`
+  for generated outputs. Do not include either output in the recipe directory.
+- Optional `retained/` contains the previous `workspace-runner.json` and the catalog and Linux
+  objects under every tag it still accepts. Supply this history for channels with pinned projects.
+  Retiring a previous version requires a migration plan. Keep downloadable packages on the mirrors.
+
+After reviewing the source files, run the following from the input archive root on the Mac.
+Use `COPYFILE_DISABLE=1` to exclude macOS extended attributes. Keep credentials outside this tree.
+
+```sh
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/cherry-studio-app/runtime-inputs"
+mkdir -p "$cache"
+tmp="$(mktemp "$cache/inputs.XXXXXX")"
+set -- tools input
+if test -d retained; then set -- "$@" retained; fi
+COPYFILE_DISABLE=1 tar -cf "$tmp" "$@"
+digest="$(shasum -a 256 "$tmp" | awk '{print $1}')"
+mv "$tmp" "$cache/$digest.tar"
+echo "$digest"
+```
+
+The runner copies the selected archive into a private job directory, checks the digest before
+extraction, then runs the checked-out host producer. Each generated tag combines the recipe prefix
+with a digest of the approved input pin and generated host bytes. Retries with identical inputs
+and host bytes yield the same paths. A changed host gets a new path. The channel places the new
+catalog first and keeps compatible older pins. Invalid inputs or incomplete history stop the job.
+Only the current tag directory is distributable. The runner removes its extracted tools and input
+copy before passing the channel to the native build.
+
 ## Authenticated host artifact
 
 The producer works outside Metro and the app dependency graph. Use reviewed, extracted
