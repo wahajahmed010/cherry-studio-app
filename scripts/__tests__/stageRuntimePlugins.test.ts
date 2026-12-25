@@ -4,6 +4,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -11,6 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { stageIosBase, bundleName } from '../../plugins/withWorkspaceRunner/ios';
 import { stageRuntime } from '../runtimePlugins/stage';
 
 const base = { id: 'linux', version: '1' };
@@ -91,6 +93,34 @@ describe('runtime plugin channel', () => {
     expect(() => stage(linux)).toThrow();
     expect(readFileSync(join(dir, 'catalog.json'))).toEqual(manifest);
   });
+  it('embeds authenticated iOS bases and both catalogs, sharing identical binaries and excluding tool packages', () => {
+    const previous = stage(linux, node);
+    const next = join(input, 'new-channel');
+    writeFileSync(
+      join(input, 'recipe.json'),
+      JSON.stringify({ tag: 'plugins-2', releases: [{ ...linux, version: '2' }] }),
+    );
+    const current = stageRuntime(input, next);
+    const combined = { ...current, catalogs: [...current.catalogs, ...previous.catalogs] };
+    const project = join(input, 'ios');
+    const folder = join(project, bundleName);
+    // Keep both approved releases under the same build input directory.
+    renameSync(join(next, 'plugins-2'), join(output, 'plugins-2'));
+    const bundle = stageIosBase(combined, output, project);
+    expect(bundle.version).toBe('2');
+    expect(bundle.digests).toHaveLength(5);
+    expect(readdirSync(folder).sort()).toEqual([...bundle.digests].sort());
+    const script = previous.hosts[0]!;
+    expect(readFileSync(join(folder, script), 'utf8')).toBe('host.js');
+    expect(bundle.digests).toContain(previous.catalogs[0]!.sha256);
+    stageIosBase(current, output, project);
+    expect(readdirSync(folder)).toHaveLength(4);
+    writeFileSync(join(output, 'plugins-2', 'host.js'), 'host.JS');
+    expect(() => stageIosBase(current, output, project)).toThrow('integrity');
+    expect(() => stageIosBase({ ...current, hosts: [] }, output, project)).toThrow('Incompatible');
+    expect(() => stageIosBase(current, '', project)).toThrow('Missing');
+  });
+
   it('rejects an unusable dependency and leaves no partial release', () => {
     expect(() => stage(linux, { ...node, requires: [{ ...base, version: 'missing' }] })).toThrow(
       'missing',

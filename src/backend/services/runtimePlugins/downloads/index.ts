@@ -28,6 +28,8 @@ type Transfer = {
 export type RuntimeDownloadOptions = {
   /** Profile generation directory supplied by the app, private and excluded from backup. */
   directory: string;
+  /** Read-only iOS app resources. An integrity failure must never trigger a network repair. */
+  bundle?: { directory: string; version: string; digests: readonly string[] };
   getRegion(): Promise<NetworkRegion | null>;
 };
 
@@ -45,9 +47,10 @@ function releaseUrl(source: RepositorySource, asset: RuntimeAsset) {
 }
 
 /** Owns transfers for one storage generation. Only a content digest is used as a local file name. */
-export function createRuntimeDownloads({ directory, getRegion }: RuntimeDownloadOptions) {
+export function createRuntimeDownloads({ directory, bundle, getRegion }: RuntimeDownloadOptions) {
   const root = directory.replace(/\/+$/, '');
   if (!root.startsWith('file:///')) throw new FileDownloadError('invalid-request');
+  const bundled = new Set(bundle?.digests);
   const active = new Map<string, Transfer>();
   let disposed = false;
 
@@ -57,7 +60,9 @@ export function createRuntimeDownloads({ directory, getRegion }: RuntimeDownload
   }
 
   function destination(asset: RuntimeAsset) {
-    return `${root}/objects/${asset.sha256}`;
+    return bundle && bundled.has(asset.sha256)
+      ? `${bundle.directory}/${asset.sha256}`
+      : `${root}/objects/${asset.sha256}`;
   }
 
   // Offline inspection must never trigger region lookup, even when the file needs repair.
@@ -72,6 +77,7 @@ export function createRuntimeDownloads({ directory, getRegion }: RuntimeDownload
       info.size === asset.bytes &&
       (await hashLocalFile(uri, signal)) === asset.sha256;
     checkActive(signal);
+    if (!valid && bundled.has(asset.sha256)) throw new FileDownloadError('verification');
     return valid ? uri : null;
   }
 
@@ -162,6 +168,7 @@ export function createRuntimeDownloads({ directory, getRegion }: RuntimeDownload
     signal: AbortSignal,
   ) {
     const pin = RuntimeAssetSchema.parse(input);
+    if (bundle && !bundled.has(pin.sha256)) throw new FileDownloadError('verification');
     const uri = mode === 'offline' ? await inspect(pin, signal) : await acquire(pin, signal);
     if (!uri) return null;
     const raw = await FileSystem.readAsStringAsync(uri);
@@ -171,6 +178,16 @@ export function createRuntimeDownloads({ directory, getRegion }: RuntimeDownload
     const result = safeParseJson(raw);
     const parsed = result.ok && RuntimeCatalogSchema.safeParse(result.value);
     if (!parsed || !parsed.success) throw new FileDownloadError('verification');
+    if (bundle) {
+      for (const release of parsed.data.releases) {
+        if (
+          release.kind === 'linux' &&
+          [release.host, release.kernel, release.rootfs].some((asset) => !bundled.has(asset.sha256))
+        ) {
+          throw new FileDownloadError('verification');
+        }
+      }
+    }
     return parsed.data;
   }
 

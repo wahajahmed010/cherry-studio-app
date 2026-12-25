@@ -10,8 +10,13 @@ Set `CHERRY_RUNTIME_CHANNEL` to the contents of the producer's `workspace-runner
 native project generation. A development client with a channel gets the separate `.dev.workspace`
 suffix. Omitting the variable leaves regular clients unchanged and the entry hidden.
 
-- On iOS the build embeds the channel string in the signed `CherryWorkspaceRunner` property.
-  The system JavaScriptCore host requires iOS 27.2 or newer.
+- On iOS 27.2 and later, JavaScriptCore reads the host, kernel and root filesystem from
+  `CherryWorkspace.bundle` in the app. The plugin also includes each approved catalog. Set
+  `CHERRY_RUNTIME_ASSETS` to the staged output root available to the native build worker.
+  Each catalog pin and all its Linux objects must be present under their release tags. Prebuild
+  validates their digests, checks host approval, and copies each unique object once. It writes
+  the default Linux version and included digests to the signed `CherryWorkspaceRunner` property.
+  A missing or damaged bundled object fails closed. Updating it requires an app build.
 - The `development-workspace` and `production-google-play` Android profiles place the pins
   in the base app and build the on-demand `workspaceengine` feature. The feature owns Javet
   and V8. A confirmed install requests the feature when missing. Opening the list, probing an
@@ -45,12 +50,17 @@ are resolved separately at install time.
 node --experimental-wasm-jspi scripts/bundleRuntimeHost.mjs "$TOOLS" "$INPUT"
 pnpm exec tsx scripts/stageRuntimePlugins.ts "$INPUT" "$OUTPUT"
 export CHERRY_RUNTIME_CHANNEL="$(cat "$OUTPUT/workspace-runner.json")"
+export CHERRY_RUNTIME_ASSETS="$OUTPUT" # iOS build worker
 ```
 
 Only the contents of `$OUTPUT/<tag>/` are candidate release attachments for the built-in
 mirrors. The producer writes local files only. Review the host, licenses, version pins and
 catalog digest before signing a client. Keep prior host and catalog pins for projects the
-channel still supports. An app can trust a new catalog only through its native build.
+channel still supports. For iOS, stage their catalog and Linux objects in the same output root.
+Use an absolute path for local EAS or a project-relative directory inside the build archive.
+The native app includes no Node, Python or project packages. The first approved Linux operation
+creates a private writable image and runs offline checks. An app upgrade reuses existing images
+and project journals. Retiring a pin requires explicit migration of its projects first.
 
 For isolated development validation, serve the staged files locally at
 `http://127.0.0.1:18867/CherryHQ/cherry-studio-app/releases/download/<tag>/<name>` and

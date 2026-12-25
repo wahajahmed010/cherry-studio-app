@@ -80,7 +80,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       bundleIdentifier,
       infoPlist: {
         ...config.ios?.infoPlist,
-        ...(runtimeChannel ? { CherryWorkspaceRunner: runtimeChannel } : {}),
         BGTaskSchedulerPermittedIdentifiers: [
           ...(config.ios?.infoPlist?.BGTaskSchedulerPermittedIdentifiers ?? []),
           `${bundleIdentifier}.continued-processing.*`,

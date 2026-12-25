@@ -1,6 +1,6 @@
 # Runtime plugins
 
-This service prepares downloadable Linux environments for [#2786](https://github.com/CherryHQ/cherry-studio-app/issues/2786).
+This service prepares Linux environments for [#2786](https://github.com/CherryHQ/cherry-studio-app/issues/2786).
 It contains no engine, release catalog, kernel, root filesystem, language runtime or project dependencies.
 The [device binding](../../../../modules/workspace-runner/index.ts) is optional. Until a supported
 client supplies that module and trusted release pins, device creation returns `null`.
@@ -10,11 +10,16 @@ client supplies that module and trusted release pins, device creation returns `n
 1. A channel supplies immutable catalog pins, including the digest and exact byte count. Opening
    the catalog may explicitly fetch metadata. The region service orders GitCode and GitHub
    release attachments. Both attempts verify the same bytes. A previously saved catalog remains
-   usable offline while its pin is trusted by the current build.
+   usable offline while its pin is trusted by the current build. An iOS build with a bundled
+   base resolves all accepted catalogs, host scripts, kernels and root filesystems from signed
+   app resources. They are verified locally, never requested from mirrors, and count as reused.
 2. A project records the catalog digest and exact tool builds. The catalog fixes the Linux build
    each tool needs, including guest architecture, system library and kernel ABI. An installation
    preview resolves conflicts and counts shared files once. Unspecified expansion size stays unknown.
-3. Only an explicit install or repair acquires missing objects. Successful objects survive cancellation
+3. On iOS, a fresh profile starts with the bundled Linux selection. A first approved job can
+   prepare its private system image under the same writer as an explicit install. Opening the
+   plugin list does not start a VM. Existing selections and project bindings take precedence.
+   Only an explicit install or repair downloads missing tool archives or Android assets. Successful objects survive cancellation
    and process death. An interrupted object starts over. The engine prepares a separate system image,
    closes its writers and boots it offline to run every declared check. Only then does the installer
    record the image hash and move the candidate into the installed directory.
@@ -73,6 +78,5 @@ filesystem and installed image remain necessary.
 
 The [native module](../../../../modules/workspace-runner/README.md) has no published catalog pins.
 Eligible builds still require channel delivery, licensing review, real-device resource and
-interruption checks, and end-to-end acceptance in Cherry. The independent test applications
-exercise the guest and native file and socket adapters. They do not exercise app distribution,
-the Expo wrappers or the production Agent approval UI.
+interruption checks, and acceptance with the actual distribution channels. Local developer
+testing uses a development client and local assets. It does not establish store availability.

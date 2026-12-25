@@ -2,12 +2,17 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const {
   AndroidConfig,
+  IOSConfig,
+  withInfoPlist,
+  withXcodeProject,
   withAppBuildGradle,
   withDangerousMod,
   withGradleProperties,
   withSettingsGradle,
   withStringsXml,
 } = require('expo/config-plugins');
+
+const { bundleName, stageIosBase } = require('./ios');
 
 function appendOnce(contents, snippet) {
   return contents.includes(snippet) ? contents : contents.trimEnd() + '\n\n' + snippet + '\n';
@@ -17,12 +22,36 @@ function appendOnce(contents, snippet) {
 // opt an installed client into a new delivery mechanism.
 module.exports = function withWorkspaceRunner(config) {
   const channel = process.env.CHERRY_RUNTIME_CHANNEL;
-  if (
-    !channel ||
-    !['development-workspace', 'production-google-play'].includes(process.env.EAS_BUILD_PROFILE)
-  )
+  if (!channel) return config;
+  const pins = JSON.parse(channel);
+  config = withInfoPlist(config, (mod) => {
+    if (mod.modRequest.introspect) return mod;
+    const { projectRoot, platformProjectRoot, projectName } = mod.modRequest;
+    const assets = process.env.CHERRY_RUNTIME_ASSETS;
+    const bundle = stageIosBase(
+      pins,
+      assets && path.resolve(projectRoot, assets),
+      path.join(platformProjectRoot, projectName),
+    );
+    mod.modResults.CherryWorkspaceRunner = JSON.stringify({ ...pins, bundle });
+    return mod;
+  });
+  config = withXcodeProject(config, (mod) => {
+    const groupName = mod.modRequest.projectName;
+    const filepath = path.join(groupName, bundleName);
+    if (!mod.modResults.hasFile(filepath)) {
+      IOSConfig.XcodeUtils.addResourceFileToGroup({
+        filepath,
+        groupName,
+        project: mod.modResults,
+        isBuildFile: true,
+        targetUuid: mod.modResults.getFirstTarget().uuid,
+      });
+    }
+    return mod;
+  });
+  if (!['development-workspace', 'production-google-play'].includes(process.env.EAS_BUILD_PROFILE))
     return config;
-  JSON.parse(channel);
   config = withSettingsGradle(config, (mod) => {
     mod.modResults.contents = appendOnce(
       mod.modResults.contents,

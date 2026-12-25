@@ -5,7 +5,7 @@ import { StorageMutationGate } from '@/backend/core/storage/StorageMutationGate'
 import { createRuntimePlugins, createRuntimePluginsModule, type RuntimePluginEngine } from '..';
 import { getRuntimeDevice } from '../device';
 import { selectRegistry } from '../registries';
-import { catalogPin, createDisk, directory, objectUri } from './_files';
+import { catalogPin, catalogText, createDisk, directory, objectUri } from './_files';
 import { base, linux, node, python, target } from './_fixtures';
 
 jest.mock('../registries', () => ({ selectRegistry: jest.fn() }));
@@ -26,7 +26,13 @@ const signal = new AbortController().signal;
 const catalog = catalogPin.sha256;
 const selection = { catalog, plugins: [node] };
 
-function setup() {
+const bundle = {
+  directory: 'file:///Cherry.app/CherryWorkspace.bundle',
+  version: linux.version,
+  digests: [catalog, base.host.sha256, base.kernel.sha256, base.rootfs.sha256],
+};
+
+function setup(resources?: typeof bundle) {
   const disk = createDisk();
   jest.mocked(FileSystem.getFreeDiskStorageAsync).mockResolvedValue(1_000);
   jest.mocked(FileSystem.writeAsStringAsync).mockImplementation(async (uri, text) => {
@@ -51,6 +57,7 @@ function setup() {
     createRuntimePlugins({
       directory,
       catalogs: [catalogPin],
+      bundle: resources,
       getRegion,
       engine: { prepare, probe, execute, target, fingerprint },
     });
@@ -58,6 +65,99 @@ function setup() {
 }
 
 beforeEach(() => jest.clearAllMocks());
+
+function withBundle() {
+  const disk = setup(bundle);
+  for (const { sha256, bytes } of [catalogPin, base.host, base.kernel, base.rootfs]) {
+    disk.contents.set(`${bundle.directory}/${sha256}`, {
+      bytes,
+      digest: sha256,
+      ...(sha256 === catalog ? { text: catalogText } : {}),
+    });
+  }
+  return disk;
+}
+
+test('the bundled Linux base is selected without downloads, then initialized once by approved offline use', async () => {
+  const { runtime, create, getRegion, requests, prepare, probe, execute, contents } = withBundle();
+  const selected = { catalog, plugins: [linux] };
+  expect(await runtime.selected(signal)).toEqual(selected);
+  await runtime.readCatalog(catalog, 'download', signal);
+  expect(await runtime.preview(selected, signal)).toMatchObject({
+    status: 'ready',
+    downloadBytes: 0,
+    reusedBytes: 30,
+  });
+  expect(prepare).not.toHaveBeenCalled();
+  const job = { kind: 'run' as const, argv: ['uname', '-m'], files: [] };
+  await Promise.all([
+    runtime.execute('orders', job, signal),
+    runtime.execute('other', job, signal),
+  ]);
+  expect(prepare).toHaveBeenCalledTimes(1);
+  expect(probe).toHaveBeenCalledTimes(1);
+  expect(execute.mock.calls[0]![0].objects.get(base.host.sha256)).toBe(
+    bundle.directory + '/' + base.host.sha256,
+  );
+  expect([...contents.keys()].some((uri) => uri.includes('/objects/'))).toBe(false);
+  await runtime.dispose();
+  const newer = create('upgrade');
+  await newer.execute('orders', job, signal);
+  expect(probe).toHaveBeenCalledTimes(2);
+  expect(prepare).toHaveBeenCalledTimes(1);
+  const installation = execute.mock.calls[0]![0];
+  expect(execute.mock.calls.at(-1)![0].systemImage).toBe(installation.systemImage);
+  contents.delete(installation.systemImage.replace('system.img', 'receipt.json'));
+  await expect(newer.execute('orders', job, signal)).rejects.toMatchObject({ code: 'not-ready' });
+  expect(prepare).toHaveBeenCalledTimes(1);
+  expect(getRegion).not.toHaveBeenCalled();
+  expect(requests).toEqual([]);
+});
+
+test('iOS downloads only tool archives and restores a selected toolchain across app upgrades', async () => {
+  const { runtime, create, requests, contents, prepare, execute, getRegion } = withBundle();
+  expect(await runtime.preview(selection, signal)).toMatchObject({
+    status: 'absent',
+    downloadBytes: 20,
+    reusedBytes: 30,
+  });
+  await runtime.install(selection, signal);
+  expect(requests.map((url) => url.split('/').at(-1)).sort()).toEqual(['node.apk', 'shared.apk']);
+  expect(contents.has(objectUri(base.kernel.sha256))).toBe(false);
+  const job = { kind: 'run' as const, argv: ['node', '-v'], files: [] };
+  await runtime.execute('orders', job, signal);
+  await runtime.dispose();
+  getRegion.mockClear();
+  const newer = create('upgraded');
+  expect(await newer.selected(signal)).toEqual({ catalog, plugins: [linux, node] });
+  await newer.execute('orders', job, signal);
+  expect(execute.mock.calls[1]![0].systemDigest).toBe(execute.mock.calls[0]![0].systemDigest);
+  expect(execute.mock.calls[1]![1].project).toBe(execute.mock.calls[0]![1].project);
+  expect(prepare).toHaveBeenCalledTimes(1);
+  expect(getRegion).not.toHaveBeenCalled();
+  expect(requests).toHaveLength(2);
+});
+
+test.each([catalog, base.host.sha256, base.kernel.sha256, base.rootfs.sha256])(
+  'corrupt or absent app asset %s never falls back to the network or a cached copy',
+  async (digest) => {
+    const { runtime, getRegion, contents, requests, prepare } = withBundle();
+    const uri = bundle.directory + '/' + digest;
+    const local = contents.get(uri)!;
+    contents.set(objectUri(digest), local);
+    contents.set(uri, { ...local, digest: 'e'.repeat(64) });
+    await expect(runtime.install(selection, signal)).rejects.toMatchObject({
+      code: 'verification',
+    });
+    contents.delete(uri);
+    await expect(runtime.install(selection, signal)).rejects.toMatchObject({
+      code: 'verification',
+    });
+    expect(requests).toEqual([]);
+    expect(getRegion).not.toHaveBeenCalled();
+    expect(prepare).not.toHaveBeenCalled();
+  },
+);
 
 test('nothing starts until requested and only a trusted catalog pin can initiate a network transfer', async () => {
   const { runtime, getRegion, requests, prepare } = setup();

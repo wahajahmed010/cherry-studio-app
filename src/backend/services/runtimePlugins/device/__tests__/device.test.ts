@@ -78,6 +78,31 @@ test('older clients, incomplete cancellation support and mismatched distribution
   expect(probe).not.toHaveBeenCalled();
 });
 
+test('only a signed iOS configuration supplies bundle paths and version pins', () => {
+  const bundle = {
+    version: base.version,
+    digests: [catalogPin.sha256, base.host.sha256, base.kernel.sha256, base.rootfs.sha256],
+  };
+  const bundledRoot = 'file:///Cherry.app/CherryWorkspace.bundle/';
+  const setConfig = (fields: object) =>
+    jest
+      .mocked(requireOptionalNativeModule)
+      .mockReturnValue({ ...binding, configuration: () => ({ ...config, ...fields }) });
+  setConfig({ bundle, bundledRoot });
+  expect(getRuntimeDevice()?.bundle).toEqual({ ...bundle, directory: bundledRoot.slice(0, -1) });
+  for (const invalid of [
+    { bundle },
+    { bundledRoot },
+    { bundle, bundledRoot: 'https://example.org' },
+  ]) {
+    setConfig(invalid);
+    expect(getRuntimeDevice()).toBeNull();
+  }
+  mockPlatform = 'android';
+  setConfig({ bundle, bundledRoot, host: 'android-play' });
+  expect(getRuntimeDevice()).toBeNull();
+});
+
 test.each([
   ['ios', 'ios-jsc'],
   ['android', 'android-play'],
