@@ -1,0 +1,15 @@
+apply plugin: 'com.android.dynamic-feature'
+
+android {
+  namespace 'expo.modules.workspaceengine'
+  compileSdk rootProject.ext.compileSdkVersion
+  defaultConfig {
+    minSdk rootProject.ext.minSdkVersion
+  }
+}
+
+dependencies {
+  implementation project(':app')
+  compileOnly project(':cherrystudio-workspace-runner')
+  implementation 'com.caoccao.javet:javet-v8-android:6.0.5'
+}

@@ -6,14 +6,17 @@ catalog, language runtime or dependency archive is vendored here.
 
 ## Channel integration
 
-- On iOS the system JavaScriptCore host requires iOS 27.2 or newer. Put the channel's
-  `workspace-runner.json` in the signed main bundle.
-- On Android the host requires API 37 or newer, arm64, the channel asset
-  `workspace-runner.json` and an installed signed feature providing `WorkspaceV8`. The code under
-  `play/src/main/java` is the adapter source for that feature. Its build must depend on the base
-  module and the corresponding Javet V8 Android AAR, including its native library and callback
-  keep rules. The base Gradle library has no Javet dependency. This repository does not provision
-  a Play feature or a companion application.
+Set `CHERRY_RUNTIME_CHANNEL` to the contents of the producer's `workspace-runner.json` at
+native project generation. A development client with a channel gets the separate `.dev.workspace`
+suffix. Omitting the variable leaves regular clients unchanged and the entry hidden.
+
+- On iOS the build embeds the channel string in the signed `CherryWorkspaceRunner` property.
+  The system JavaScriptCore host requires iOS 27.2 or newer.
+- The `development-workspace` and `production-google-play` Android profiles place the pins
+  in the base app and build the on-demand `workspaceengine` feature. The feature owns Javet
+  and V8. A confirmed install requests the feature when missing. Opening the list, probing an
+  existing install or executing a project cannot request a split. The host requires API 37
+  or newer and arm64. Standalone APK builds have no engine provider.
 - The JSON object supplies numeric `protocol` (1), guest `architecture`, numeric `kernelAbi`,
   `hosts` (approved host script SHA-256 digests) and `catalogs` (current catalog first, then
   accepted older pins). Each catalog pin follows the
@@ -23,13 +26,38 @@ catalog, language runtime or dependency archive is vendored here.
 
 ## Authenticated host artifact
 
-The release producer builds a separate host script. Run `guest/environment.js` first, then
-provide UTF-8 encoding with streaming and fatal decoding, Latin-1 decoding and web streams.
-Bundle `guest/host.js` with the matching unkernel web SDK and uncompressed KWsparse data-disk
-seed. The entry calls `installWorkspaceHost(sdk, () => seedBytes)` once. Use a local file URL
-for the bundled SDK. The kernel and root filesystem remain separate authenticated objects.
-The SDK disk adapter depends on the tested CowDisk flush API. Repeat the prepare, offline probe,
-online package install and fresh-engine recovery sequence before accepting another SDK build.
+The producer works outside Metro and the app dependency graph. Use reviewed, extracted
+packages under `$TOOLS`, named `unkernel` (tested input `0.3.0-261211-8c60aa6`),
+`fast-text-encoding` (1.0.6), `web-streams-polyfill` (4.2.0) and `esbuild` (0.27.0,
+with a working platform binary). The SDK's web entry and its own uncompressed sparse
+disk seed are bundled with the guest bridge. The matching Wasm kernel stays separate.
+
+Prepare `$INPUT/recipe.json` with a `tag` and `releases` following the
+[manifest schema](../../src/backend/services/runtimePlugins/catalog/manifest.ts).
+In the recipe, replace each asset object with its single local filename. Use `host.js` and
+`kernel.wasm` for the generated inputs. Supply an approved Alpine root image and the full
+set of signed Alpine `.apk` packages for each tool, including transitive dependencies for
+the guest ABI. Reference shared inputs by the same filename. Keep exact Linux requirements
+and executable checks such as `[["node","-v"],["npm","-v"]]`. User project dependencies
+are resolved separately at install time.
+
+```sh
+node --experimental-wasm-jspi scripts/bundleRuntimeHost.mjs "$TOOLS" "$INPUT"
+pnpm exec tsx scripts/stageRuntimePlugins.ts "$INPUT" "$OUTPUT"
+export CHERRY_RUNTIME_CHANNEL="$(cat "$OUTPUT/workspace-runner.json")"
+```
+
+Only the contents of `$OUTPUT/<tag>/` are candidate release attachments for the built-in
+mirrors. The producer writes local files only. Review the host, licenses, version pins and
+catalog digest before signing a client. Keep prior host and catalog pins for projects the
+channel still supports. An app can trust a new catalog only through its native build.
+
+For isolated development validation, serve the staged files locally at
+`http://127.0.0.1:18867/CherryHQ/cherry-studio-app/releases/download/<tag>/<name>` and
+start the development client bundler with `EXPO_PUBLIC_RUNTIME_FIXTURE=1`. On an Android
+emulator, reverse this port and install the debug app bundle via bundletool with
+[local testing](https://developer.android.com/guide/playcore/feature-delivery/on-demand).
+This exercises the split installation API locally. Verify real Play delivery separately.
 
 The host receives file handles by name. Only package installation uses the socket bridge and
 the selected service in `registries.json`. The guest terminates TLS. A package that needs another
@@ -40,5 +68,4 @@ built-in routing list. Keep the release host's copy aligned with the selecting c
 
 Verify distribution rights, signing, asset delivery, cancellation, storage pressure, crash
 recovery and physical-device memory. The project journal currently grows with changes.
-A project can only reopen against its original system digest. Project migration, compacting an
-old journal, and packaging a production Android delivery feature remain separate release work.
+A project can only reopen against its original system digest. Project migration, journal compaction and live store delivery remain separate release work.

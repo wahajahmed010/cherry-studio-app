@@ -23,12 +23,12 @@ private class Channel(context: Context) {
   val root = File(context.noBackupFilesDir.canonicalFile, "workspace-runtime")
   private val metadata = JSONObject(context.assets.open("workspace-runner.json").bufferedReader().use { it.readText() })
   val hosts: JSONArray = metadata.getJSONArray("hosts")
-  private val engine = Class.forName("expo.modules.workspacerunner.WorkspaceV8", false, context.classLoader)
-    .asSubclass(WorkspaceFiles.Engine::class.java)
+  init { require(hosts.length() > 0 && WorkspaceDelivery.available()) }
 
-  init { require(hosts.length() > 0) }
-
-  fun newEngine(): WorkspaceFiles.Engine = engine.getConstructor().newInstance()
+  fun newEngine(loader: ClassLoader): WorkspaceFiles.Engine =
+    Class.forName("expo.modules.workspacerunner.WorkspaceV8", true, loader)
+      .asSubclass(WorkspaceFiles.Engine::class.java)
+      .getConstructor().newInstance()
 
   fun configuration(context: Context): Any? {
     val build = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
@@ -44,7 +44,7 @@ class WorkspaceRunnerModule : Module() {
   private val lock = Any()
   private var active: String? = null
   private var worker: Thread? = null
-  private var runtime: WorkspaceFiles.Engine? = null
+  private var activeEngine: WorkspaceFiles.Engine? = null
   private var cancelledBeforeStart: String? = null
   private var disposed = false
 
@@ -79,7 +79,7 @@ class WorkspaceRunnerModule : Module() {
 
   private fun interrupt() {
     worker?.interrupt()
-    runtime?.cancel()
+    activeEngine?.cancel()
   }
 
   private fun launch(id: String, mode: String, installation: Fields, operation: Fields?, promise: Promise) {
@@ -94,14 +94,15 @@ class WorkspaceRunnerModule : Module() {
       val thread = Thread({
         val result = runCatching {
           val channel = Channel(context)
-          val engine = channel.newEngine()
-          synchronized(lock) { runtime = engine }
+          val loader = WorkspaceDelivery.load(context, appContext.currentActivity, mode == "prepare")
+          val engine = channel.newEngine(loader)
+          synchronized(lock) { activeEngine = engine }
           WorkspaceFiles(channel.root, channel.hosts).use {
             toBridge(it.run(engine, mode, JSONObject(installation), operation?.let { fields -> JSONObject(fields) }))
           }
         }
         synchronized(lock) {
-          runtime = null
+          activeEngine = null
           worker = null
           active = null
         }

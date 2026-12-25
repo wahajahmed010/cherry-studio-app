@@ -15,8 +15,8 @@ final class WorkspaceSession {
 
   init?() {
     guard #available(iOS 27.2, *),
-          let url = Bundle.main.url(forResource: "workspace-runner", withExtension: "json"),
-          let data = try? Data(contentsOf: url),
+          let channel = Bundle.main.object(forInfoDictionaryKey: "CherryWorkspaceRunner") as? String,
+          let data = channel.data(using: .utf8),
           let info = try? JSONSerialization.jsonObject(with: data) as? Fields,
           let hosts = info["hosts"] as? [String], !hosts.isEmpty,
           let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -59,7 +59,9 @@ final class WorkspaceSession {
   private func verify(_ asset: Fields, name: String?, directory: URL) throws {
     let hash = try digest(asset["sha256"])
     let object = try file(directory.appendingPathComponent(hash))
-    guard let count = asset["bytes"] as? Int, count > 0, try object.seekToEnd() == count else {
+    // Expo can bridge JS numbers as Double. Reject booleans and lossy conversions.
+    guard let bytes = asset["bytes"] as? NSNumber, CFGetTypeID(bytes) != CFBooleanGetTypeID(),
+          let count = UInt64(exactly: bytes), count > 0, try object.seekToEnd() == count else {
       throw WorkspaceError.invalid
     }
     try object.seek(toOffset: 0)

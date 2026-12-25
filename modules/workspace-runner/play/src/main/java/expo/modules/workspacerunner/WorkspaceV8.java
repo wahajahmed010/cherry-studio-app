@@ -61,6 +61,12 @@ public final class WorkspaceV8 implements WorkspaceFiles.Engine {
       this.online = online;
     }
 
+    private static ByteBuffer view(V8ValueArrayBuffer data) {
+      ByteBuffer buffer = data.getByteBuffer().duplicate();
+      buffer.clear();
+      return buffer;
+    }
+
     private V8ValueArrayBuffer copy(ByteBuffer bytes) throws Exception {
       V8ValueArrayBuffer result = runtime.createV8ValueArrayBuffer(bytes.remaining());
       result.getByteBuffer().put(bytes);
@@ -72,7 +78,7 @@ public final class WorkspaceV8 implements WorkspaceFiles.Engine {
     }
 
     @V8Function public boolean workspaceWrite(double offset, V8ValueArrayBuffer bytes) throws IOException {
-      return files.write(offset, bytes.getByteBuffer().duplicate().clear());
+      return files.write(offset, view(bytes));
     }
 
     @V8Function public int workspaceOpen(String host) {
@@ -95,7 +101,7 @@ public final class WorkspaceV8 implements WorkspaceFiles.Engine {
       SocketChannel client = sockets.get(id);
       if (client == null) return false;
       try {
-        ByteBuffer view = data.getByteBuffer().duplicate().clear();
+        ByteBuffer view = view(data);
         client.configureBlocking(true);
         while (view.hasRemaining()) client.write(view);
         client.configureBlocking(false);
@@ -111,7 +117,9 @@ public final class WorkspaceV8 implements WorkspaceFiles.Engine {
       if (client == null) return null;
       try {
         input.clear();
-        return client.read(input) < 0 ? null : copy(input.flip());
+        if (client.read(input) < 0) return null;
+        input.flip();
+        return copy(input);
       } catch (IOException error) {
         workspaceClose(id);
         return null;

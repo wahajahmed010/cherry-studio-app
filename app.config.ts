@@ -32,7 +32,15 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     throw new Error(`Invalid REPORTING_ENABLED: ${reportingSetting}. Expected true or false.`);
   }
 
-  const suffix = profile === 'development' ? '.dev' : profile === 'preview' ? '.preview' : '';
+  const runtimeChannel = process.env.CHERRY_RUNTIME_CHANNEL;
+  const isolatedRuntime = profile === 'development' && !!runtimeChannel;
+  const suffix = isolatedRuntime
+    ? '.dev.workspace'
+    : profile === 'development'
+      ? '.dev'
+      : profile === 'preview'
+        ? '.preview'
+        : '';
   const bundleIdentifier = `${config.ios!.bundleIdentifier}${suffix}`;
   const groupIdentifier = `group.${bundleIdentifier}`;
   const widgetBundleIdentifier = `${bundleIdentifier}.ExpoWidgetsTarget`;
@@ -72,6 +80,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       bundleIdentifier,
       infoPlist: {
         ...config.ios?.infoPlist,
+        ...(runtimeChannel ? { CherryWorkspaceRunner: runtimeChannel } : {}),
         BGTaskSchedulerPermittedIdentifiers: [
           ...(config.ios?.infoPlist?.BGTaskSchedulerPermittedIdentifiers ?? []),
           `${bundleIdentifier}.continued-processing.*`,
@@ -105,6 +114,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       '@preeternal/react-native-file-hash',
       '@siteed/sherpa-onnx.rn',
       './plugins/withDiagnostics',
+      './plugins/withWorkspaceRunner',
       './plugins/withCloudSigning',
       ...(profile !== 'development' ? ['./plugins/withAndroidBaselineProfile'] : []),
       './modules/crash-reporting/app.plugin.js',
