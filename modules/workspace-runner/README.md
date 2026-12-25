@@ -17,9 +17,9 @@ suffix. Omitting the variable leaves regular clients unchanged and the entry hid
   validates their digests, checks host approval, and copies each unique object once. It writes
   the default Linux version and included digests to the signed `CherryWorkspaceRunner` property.
   A missing or damaged bundled object fails closed. Updating it requires an app build.
-- The `development-workspace` and `production-google-play` Android profiles place the pins
-  in the base app and build the on-demand `workspaceengine` feature. The feature owns Javet
-  and V8. A confirmed install requests the feature when missing. Opening the list, probing an
+- The `development-workspace`, `production-test-google-play` and `production-google-play` Android
+  profiles place the pins in the base app and build the on-demand `workspaceengine` feature.
+  The feature owns Javet and V8. A confirmed install requests the feature when missing. Opening the list, probing an
   existing install or executing a project cannot request a split. The host requires API 37
   or newer and arm64. Standalone APK builds have no engine provider.
 - The JSON object supplies numeric `protocol` (1), guest `architecture`, numeric `kernelAbi`,
@@ -47,6 +47,14 @@ reuse. Older pinned host scripts still run one command per instance. They cannot
 a project or an over-the-air change.
 
 ## Runner inputs
+
+[Branch and test builds](../../docs/guides/local-builds.md#workspace-development-builds)
+and [native releases](../../docs/guides/cloud-releases.md#workspace-runtime) use the
+[same preparatory action](../../.github/actions/prepare-workspace/action.yml). They run
+`scripts/prepareRuntimeBuild.ts` from the selected source tree before EAS starts.
+It calls the host producer and uses the same staging code as the manual commands below.
+The action passes `CHERRY_RUNTIME_CHANNEL` and `CHERRY_RUNTIME_ASSETS` into the build step.
+Only the iOS build needs the asset directory.
 
 Configure the Mac Studio once with an approved input archive. Its SHA-256 identifies the reviewed
 toolchain and Linux inputs independently of the branch being built. Start from the extracted

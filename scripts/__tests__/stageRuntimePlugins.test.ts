@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { stageIosBase, bundleName } from '../../plugins/withWorkspaceRunner/ios';
 import { prepareRuntimeBuild } from '../runtimePlugins/prepare';
 import { stageRuntime } from '../runtimePlugins/stage';
+import { verifyRuntimePackage } from '../verifyRuntimePackage';
 
 jest.mock('node:child_process', () => ({ execFileSync: jest.fn() }));
 
@@ -125,6 +126,86 @@ describe('runtime plugin channel', () => {
     expect(() => stageIosBase(current, output, project)).toThrow('integrity');
     expect(() => stageIosBase({ ...current, hosts: [] }, output, project)).toThrow('Incompatible');
     expect(() => stageIosBase(current, '', project)).toThrow('Missing');
+  });
+
+  describe('native package verification', () => {
+    function mockArchive(entries: Map<string, Buffer>) {
+      jest
+        .mocked(execFileSync)
+        .mockReset()
+        .mockImplementation((command, args, options) => {
+          if (!Array.isArray(args)) throw new Error('Missing archive path');
+          if (command === '/usr/bin/plutil') return String(options?.input);
+          if (args[0] === '-Z1') return [...entries.keys()].join('\n');
+          const bytes = entries.get(args[2]);
+          if (!bytes) throw new Error('Missing entry ' + args[2]);
+          return Buffer.from(bytes);
+        });
+    }
+
+    it('rejects AABs without the arm64 feature or with stale host approval', () => {
+      const channel = stage(linux);
+      const env: NodeJS.ProcessEnv = {
+        NODE_ENV: 'test',
+        CHERRY_RUNTIME_CHANNEL: JSON.stringify(channel),
+      };
+      const pins = 'base/assets/workspace-runner.json';
+      const manifest = 'workspaceengine/manifest/AndroidManifest.xml';
+      const entries = new Map([
+        [pins, readFileSync(join(output, 'workspace-runner.json'))],
+        [manifest, Buffer.from('manifest')],
+      ]);
+      mockArchive(entries);
+      const verify = () => verifyRuntimePackage('test.aab', env);
+      expect(verify).toThrow('arm64');
+      entries.set(
+        'workspaceengine/lib/arm64-v8a/libjavet-v8-android.v.6.0.5.so',
+        Buffer.from('engine'),
+      );
+      verify();
+      entries.set(pins, Buffer.from(JSON.stringify({ ...channel, hosts: [] })));
+      expect(verify).toThrow('channel mismatch');
+      entries.delete(manifest);
+      expect(verify).toThrow('split');
+    });
+
+    it('compares the IPA plist and every embedded object against the approved input bytes', () => {
+      const channel = stage(linux, node);
+      const env: NodeJS.ProcessEnv = {
+        NODE_ENV: 'test',
+        CHERRY_RUNTIME_CHANNEL: JSON.stringify(channel),
+        CHERRY_RUNTIME_ASSETS: output,
+      };
+      const ios = join(input, 'ios');
+      const bundle = stageIosBase(channel, output, ios);
+      const info = 'Payload/Cherry.app/Info.plist';
+      const entries = new Map([
+        [
+          info,
+          Buffer.from(
+            JSON.stringify({ CherryWorkspaceRunner: JSON.stringify({ ...channel, bundle }) }),
+          ),
+        ],
+      ]);
+      for (const digest of bundle.digests)
+        entries.set(
+          'Payload/Cherry.app/' + bundleName + '/' + digest,
+          readFileSync(join(ios, bundleName, digest)),
+        );
+      mockArchive(entries);
+      const verify = () => verifyRuntimePackage('test.ipa', env);
+      verify();
+      const host = 'Payload/Cherry.app/' + bundleName + '/' + channel.hosts[0];
+      entries.set(host, Buffer.from('host.JS'));
+      expect(verify).toThrow('resource mismatch');
+      entries.delete(host);
+      expect(verify).toThrow('Missing entry');
+      entries.set(
+        info,
+        Buffer.from(JSON.stringify({ CherryWorkspaceRunner: JSON.stringify(channel) })),
+      );
+      expect(verify).toThrow('channel mismatch');
+    });
   });
 
   describe('native runner preparation', () => {

@@ -411,6 +411,31 @@ selected branch's `pnpm build:local`. [Workflow source](../../.github/workflows/
 
 Download the package from **Artifacts** on the workflow run page within 7 days.
 
+### Workspace development builds
+
+Both Branch Build and Test Build offer `android-workspace` and `ios-workspace` as separate
+development targets. Both use the `development-workspace` profile and the `.dev.workspace` app
+identifier suffix. Register the matching device, app, widget and extension signing identifiers for
+iOS. Other development targets keep their existing app identifiers and package formats.
+
+1. Provision the [approved input archive](../../modules/workspace-runner/README.md#runner-inputs)
+   on the runner and set the GitHub Actions repository variable `CHERRY_RUNTIME_INPUT_SHA256`
+   to its lowercase digest. A missing or damaged archive fails these targets before EAS starts.
+2. Select a workspace target and the source branch. Branch Build uses the workflow on the default
+   branch. To try a new workflow before merging, use Test Build on the source ref. Both workspace
+   targets deliver artifacts only. Neither triggers a store upload.
+3. Download the IPA or debug AAB and its separate `workspace-…` artifact. Runner verification
+   checks the IPA channel and all bundled base objects, or the AAB pins and arm64 V8 dynamic
+   feature. The Android development bundle needs bundletool local testing for on-demand delivery.
+   See the [device fixture](../../modules/workspace-runner/README.md#authenticated-host-artifact).
+   An ordinary development APK does not provide the Play feature.
+
+The workspace artifact contains the current tag directory and a build receipt named
+`workspace-runner.json`. Retain the receipt for the next approved archive. Only the tag directory
+goes on the download service. A workflow artifact alone cannot serve Android plugins or optional
+tools. For development with the local fixture, serve the tag directory under the documented
+download path and start Metro with `EXPO_PUBLIC_RUNTIME_FIXTURE=1`.
+
 ## Test Environment Builds on Mac Studio
 
 Test-environment packaging and distribution use the dedicated
@@ -439,6 +464,13 @@ optionally set `branch` (defaults to the selected workflow ref), pick `target`, 
 | `ios-testflight` | `production-test` | Production-identity IPA (`test-ios`) | Uploaded automatically to App Store Connect / **TestFlight** |
 | `android-dev` | `development` | Android development client APK | GitHub Actions **Artifacts** (retained 7 days) |
 | `ios-dev` | `development` | iOS development client IPA | GitHub Actions **Artifacts** (retained 7 days) |
+| `android-workspace` | `development-workspace` | Debug AAB with the workspace feature | GitHub Actions **Artifacts** (retained 7 days) |
+| `ios-workspace` | `development-workspace` | Development IPA with the Linux base | GitHub Actions **Artifacts** (retained 7 days) |
+
+To enable the workspace channel for `android-test-google-play` and `ios-testflight`, set
+`CHERRY_RUNTIME_TEST_INPUT_SHA256` in `local-test` to the reviewed archive digest. These targets
+retain their existing automatic store distribution. Leaving this variable unset keeps them
+independent of the workspace development targets.
 
 After `build` finishes, `Inspect built package` unpacks the built APK/AAB/IPA to verify its
 package/bundle identifier, embedded `extra.configServiceOrigin`, and embedded `expo-channel-name`

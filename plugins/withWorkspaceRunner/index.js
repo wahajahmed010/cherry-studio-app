@@ -50,7 +50,11 @@ module.exports = function withWorkspaceRunner(config) {
     }
     return mod;
   });
-  if (!['development-workspace', 'production-google-play'].includes(process.env.EAS_BUILD_PROFILE))
+  if (
+    !['development-workspace', 'production-google-play', 'production-test-google-play'].includes(
+      process.env.EAS_BUILD_PROFILE,
+    )
+  )
     return config;
   config = withSettingsGradle(config, (mod) => {
     mod.modResults.contents = appendOnce(

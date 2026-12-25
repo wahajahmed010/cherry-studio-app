@@ -270,7 +270,11 @@ describe('runLocalReleaseBuild', () => {
     const root = makeTempDir();
     const { projectDir, easCliPath, localPluginPath } = makeProjectFixture(root);
     const releaseRoot = join(root, 'releases');
-    const baseEnv = makeReleaseEnv({ EAS_LOCAL_BUILD_ARTIFACT_PATH: '/should/be/cleared' });
+    const baseEnv = makeReleaseEnv({
+      EAS_LOCAL_BUILD_ARTIFACT_PATH: '/should/be/cleared',
+      CHERRY_RUNTIME_CHANNEL: 'for the Play and iOS targets only',
+      CHERRY_RUNTIME_ASSETS: '/ios-assets',
+    });
 
     let capturedBuildEnv: NodeJS.ProcessEnv | undefined;
     let capturedEasArgs: string[] = [];
@@ -347,6 +351,8 @@ describe('runLocalReleaseBuild', () => {
     ]);
     expect(capturedEasArgs).not.toContain('--output');
     expect(capturedBuildEnv?.EAS_LOCAL_BUILD_ARTIFACT_PATH).toBeUndefined();
+    expect(capturedBuildEnv?.CHERRY_RUNTIME_CHANNEL).toBeUndefined();
+    expect(capturedBuildEnv?.CHERRY_RUNTIME_ASSETS).toBeUndefined();
     expect(capturedBuildEnv?.EAS_LOCAL_BUILD_SKIP_CLEANUP).toBe('1');
     expect(capturedBuildEnv?.EAS_BUILD_DISABLE_BUNDLE_JAVASCRIPT_STEP).toBe('1');
     expect(capturedBuildEnv?.EAS_UPDATE_UPLOAD_EMBEDDED_BUNDLE).toBe('0');

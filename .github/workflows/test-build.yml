@@ -20,6 +20,8 @@ on:
           - ios-testflight
           - android-dev
           - ios-dev
+          - android-workspace
+          - ios-workspace
       config_service_origin:
         description: Optional CONFIG_SERVICE_ORIGIN override (bare HTTPS origin; defaults to local-test secret)
         required: false
@@ -107,9 +109,18 @@ jobs:
               expected_channel=''
               distribute_mode=artifact
               ;;
-            ios-dev)
+            android-workspace)
+              platform=android
+              profile=development-workspace
+              extension=aab
+              inspect_kind=android-aab
+              expected_channel=''
+              distribute_mode=artifact
+              ;;
+            ios-dev|ios-workspace)
               platform=ios
               profile=development
+              if [[ "$target" == ios-workspace ]]; then profile=development-workspace; fi
               extension=ipa
               inspect_kind=ios-ipa
               expected_channel=''
@@ -172,7 +183,7 @@ jobs:
           SECRET_ORIGIN: ${{ secrets.CONFIG_SERVICE_ORIGIN }}
           SECRET_CLOUD_CLIENT_SECRET: ${{ secrets.CHERRY_CLOUD_CLIENT_SECRET }}
         run: |
-          node -e '
+          node <<'NODE'
             const fs = require("node:fs");
             const eas = JSON.parse(fs.readFileSync("eas.json", "utf8"));
             const profile = process.env.TARGET_PROFILE;
@@ -180,7 +191,7 @@ jobs:
               console.error(`::error::Branch "${process.env.SOURCE_BRANCH}" eas.json does not define build profile "${profile}". Rebase or merge main before building.`);
               process.exit(1);
             }
-          '
+          NODE
 
           raw_origin="$ORIGIN_OVERRIDE"
           if [[ -z "$raw_origin" ]]; then
@@ -229,9 +240,21 @@ jobs:
             printf 'config_host=%s\n' "$config_host"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Prepare workspace runtime
+        id: workspace
+        if: >-
+          endsWith(needs.validate.outputs.target, '-workspace') ||
+          (vars.CHERRY_RUNTIME_TEST_INPUT_SHA256 != '' &&
+          (needs.validate.outputs.target == 'android-test-google-play' || needs.validate.outputs.target == 'ios-testflight'))
+        uses: ./.github/actions/prepare-workspace
+        with:
+          inputs_sha256: ${{ !endsWith(needs.validate.outputs.target, '-workspace') && vars.CHERRY_RUNTIME_TEST_INPUT_SHA256 || vars.CHERRY_RUNTIME_INPUT_SHA256 }}
+
       - name: Build test package
         id: build
         env:
+          CHERRY_RUNTIME_CHANNEL: ${{ steps.workspace.outputs.channel }}
+          CHERRY_RUNTIME_ASSETS: ${{ steps.workspace.outputs.assets }}
           CHERRY_DISABLE_XCODE_CAS: ${{ vars.CHERRY_DISABLE_XCODE_CAS }}
           CHERRY_DISABLE_ANDROID_CCACHE: ${{ vars.CHERRY_DISABLE_ANDROID_CCACHE }}
           BUILD_TARGET: ${{ needs.validate.outputs.target }}
@@ -263,6 +286,9 @@ jobs:
           artifact_name="$name.$EXTENSION"
           output="$output_dir/$artifact_name"
           pnpm build:local --platform "$PLATFORM" --profile "$PROFILE_NAME" --non-interactive --output "$output"
+          if [[ "$BUILD_TARGET" == *-workspace || -n "$CHERRY_RUNTIME_CHANNEL" ]]; then
+            node --import tsx scripts/verifyRuntimePackage.ts "$output"
+          fi
           {
             printf 'path=%s\n' "$output"
             printf 'artifact_name=%s\n' "$artifact_name"
@@ -284,8 +310,13 @@ jobs:
           COMMIT_SHORT: ${{ steps.build.outputs.commit_short }}
           CONFIG_HOST: ${{ steps.config.outputs.config_host }}
         run: |
-          expected_android_pkg="$(node -e 'const app = JSON.parse(require("node:fs").readFileSync("app.json", "utf8")); const suffix = process.env.PROFILE_NAME === "development" ? ".dev" : ""; process.stdout.write(`${app.expo.android.package}${suffix}`);')"
-          expected_ios_bundle="$(node -e 'const app = JSON.parse(require("node:fs").readFileSync("app.json", "utf8")); const suffix = process.env.PROFILE_NAME === "development" ? ".dev" : ""; process.stdout.write(`${app.expo.ios.bundleIdentifier}${suffix}`);')"
+          case "$PROFILE_NAME" in
+            development) suffix=.dev ;;
+            development-workspace) suffix=.dev.workspace ;;
+            *) suffix='' ;;
+          esac
+          expected_android_pkg="$(node -p 'require("./app.json").expo.android.package')$suffix"
+          expected_ios_bundle="$(node -p 'require("./app.json").expo.ios.bundleIdentifier')$suffix"
 
           inspect_args=(
             --kind "$INSPECT_KIND"

@@ -43,6 +43,27 @@ Android builds the public APK followed by the stable-only Play AAB, while iOS bu
 moves embedded OTA bundle uploads out of the build critical path (`EAS_UPDATE_UPLOAD_EMBEDDED_BUNDLE=0`),
 and preserves each Android build's raw Gradle HTML profile (`gradle-profile.html`) and stage timings (`timings.json`).
 
+### Workspace runtime
+
+To opt in, provision the [reviewed archive](../../modules/workspace-runner/README.md#runner-inputs)
+and set `CHERRY_RUNTIME_RELEASE_INPUT_SHA256` in the `local-release` environment. Leave the
+variable unset for a release without a workspace channel. Development and test pins do not
+enable release packaging.
+
+The runner generates one host and catalog from the checked-out commit before the parallel
+builds. The Play AAB receives the channel and an on-demand engine. The IPA receives the same
+channel and its bundled Linux bases. Public and domestic APKs skip both. The runner compares
+the packaged bytes with the expected channel before accepting a new archive. Release dry-runs
+exercise the same preparation for `ios-production` and `full` without uploading plugin files.
+Only `rebuild-aab` and `rebuild-ios` prepare new runtime inputs on Release Retry. Recovery
+and delivery of existing packages keep their signed contents.
+
+A configured build saves the current tag directory and channel receipt as a separate workflow
+artifact for seven days. Preserve that receipt and prior catalog assets for pinned projects.
+Before enabling distribution to users, verify the reviewed tag contents at the existing GitHub
+and GitCode download paths. Packaging does not publish plugin assets or change mirror selection.
+Keep the same input digest when rebuilding a target of the same release.
+
 ### Compiler caches and Expo Doctor
 
 Production, retry rebuilds and release dry-runs use the [local compiler cache policy](./local-builds.md#build-caching--speed-controls)

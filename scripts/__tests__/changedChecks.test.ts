@@ -301,6 +301,17 @@ describe('planChangedChecks', () => {
     expect(commands.lint).toEqual([]);
   });
 
+  it.each([
+    ['.github/workflows/test-build.yml', 'distributeBranchTest'],
+    ['.github/actions/prepare-workspace/action.yml', 'stageRuntimePlugins'],
+    ['scripts/prepareRuntimeBuild.ts', 'stageRuntimePlugins'],
+    ['scripts/verifyRuntimePackage.ts', 'stageRuntimePlugins'],
+    ['plugins/withWorkspaceRunner/index.js', 'stageRuntimePlugins'],
+  ])('runs the native packaging contract when %s changes', (path, suite) => {
+    const plan = planChangedChecks([{ path, exists: true }], { contractsOnly: true });
+    expect(plan.tests.app.explicitTests).toContain(`scripts/__tests__/${suite}.test.ts`);
+  });
+
   it('maps release.yml changes to actionlint and release workflow tests', () => {
     const plan = planChangedChecks([{ path: '.github/workflows/release.yml', exists: true }]);
 

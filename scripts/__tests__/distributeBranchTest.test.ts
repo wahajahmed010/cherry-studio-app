@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -684,6 +685,58 @@ describe('test build configuration and test-build.yml invariants', () => {
     }
   });
 
+  it.each([
+    ['android-workspace', 'android', 'aab', 'android-aab'],
+    ['ios-workspace', 'ios', 'ipa', 'ios-ipa'],
+  ])(
+    'routes %s to an isolated artifact without store distribution',
+    (target, platform, extension, inspectKind) => {
+      const workflow = parseYaml(
+        readFileSync(join(REPO_ROOT, '.github/workflows/test-build.yml'), 'utf8'),
+      );
+      const output = join(makeTempDir(), 'resolved');
+      // Exercise only the secret-free input resolver. No build or delivery steps are executed.
+      const resolveInputs = workflow.jobs.validate.steps.find(
+        (step: { id: string }) => step.id === 'resolve',
+      );
+      execFileSync('bash', ['-e', '-c', resolveInputs.run], {
+        env: {
+          NODE_ENV: 'test',
+          PATH: process.env.PATH,
+          INPUT_TARGET: target,
+          INPUT_BRANCH: 'test/runtime',
+          INPUT_ORIGIN: '',
+          GITHUB_OUTPUT: output,
+        },
+      });
+      const fields = Object.fromEntries(
+        readFileSync(output, 'utf8')
+          .trim()
+          .split('\n')
+          .map((line) => line.split('=')),
+      );
+      expect(fields).toMatchObject({
+        platform,
+        profile: 'development-workspace',
+        extension,
+        inspect_kind: inspectKind,
+        distribute_mode: 'artifact',
+        expected_channel: '',
+      });
+      const previous = process.env;
+      try {
+        process.env = { ...previous, PROFILE: 'development', CHERRY_RUNTIME_CHANNEL: '{}' };
+        const app = configureApp({ config: appConfig.expo } as unknown as ConfigContext);
+        expect(app.ios?.bundleIdentifier).toBe(
+          appConfig.expo.ios.bundleIdentifier + '.dev.workspace',
+        );
+        expect(app.android?.package).toBe(appConfig.expo.android.package + '.dev.workspace');
+      } finally {
+        process.env = previous;
+      }
+    },
+  );
+
   it('uses pure workflow_dispatch and isolates local-test from local-release in test-build.yml', () => {
     const rawWorkflow = readFileSync(join(REPO_ROOT, '.github/workflows/test-build.yml'), 'utf8');
     const workflow = parseYaml(rawWorkflow) as {
@@ -718,6 +771,8 @@ describe('test build configuration and test-build.yml invariants', () => {
       'ios-testflight',
       'android-dev',
       'ios-dev',
+      'android-workspace',
+      'ios-workspace',
     ]);
     expect(workflow.on?.workflow_dispatch?.inputs?.environment).toBeUndefined();
 
