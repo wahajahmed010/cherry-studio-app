@@ -21,7 +21,8 @@ import {
 } from '@/shared/contracts/agent';
 import { AiRequestError } from '@/shared/contracts/aiFailure';
 import { BackupError } from '@/shared/contracts/backup';
-import { installLogWriter, loggerService } from '@/shared/core/logger/LoggerService';
+import { installAppFailureReporter } from '@/shared/core/logger/appFailureReporting';
+import { installLogWriter } from '@/shared/core/logger/LoggerService';
 import type { FileEntryId } from '@/shared/data/types/file';
 import { createUniqueModelId } from '@/shared/data/types/model';
 import { createAiFailure } from '@/shared/utils/createAiFailure';
@@ -5451,7 +5452,7 @@ describe('Cherry-owned transcript and disposable execution recovery', () => {
     });
     const reporter = jest.fn();
     const writer = jest.fn(projectDiagnosticLog);
-    const removeReporter = loggerService.setErrorReporter(reporter);
+    const removeReporter = installAppFailureReporter(reporter);
     const removeWriter = installLogWriter(writer);
     try {
       state.execution()!.onFailure!({
