@@ -4,7 +4,10 @@ import type {
   DiagnosticFeedbackContext,
   DiagnosticFeedbackFeature,
 } from '@/shared/contracts/diagnostics';
-import { diagnosticIdentifier } from '@/shared/utils/diagnosticIdentifier';
+import {
+  diagnosticIdentifier,
+  diagnosticModelIdentifier,
+} from '@/shared/utils/diagnosticIdentifier';
 import { readProviderErrorDiagnostics } from '@/shared/utils/providerDiagnostics';
 
 export type FeedbackContextInput = Omit<DiagnosticFeedbackContext, 'entry' | 'capturedAt'>;
@@ -63,7 +66,7 @@ export function feedbackFailureContext(data: {
   const status = context?.statusCode;
   return {
     providerId: diagnosticIdentifier(context?.providerId),
-    modelId: diagnosticIdentifier(context?.modelId),
+    modelId: diagnosticModelIdentifier(context?.modelId),
     error: {
       code: diagnosticIdentifier(data.code),
       sourceCode: diagnosticIdentifier(source?.code),
