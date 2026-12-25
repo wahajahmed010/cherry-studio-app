@@ -39,6 +39,7 @@ import { modelService } from '@/backend/services/providers/modelData';
 import { providerService } from '@/backend/services/providers/providerData';
 import type { VertexAuthClient } from '@/backend/services/providers/vertex';
 import { AiRequestError } from '@/shared/contracts/aiFailure';
+import { loggerService } from '@/shared/core/logger/LoggerService';
 import type { ServingCredentialReceipt } from '@/shared/data/types/aiUsageRecord';
 import type { Model, UniqueModelId } from '@/shared/data/types/model';
 import { parseUniqueModelId } from '@/shared/data/types/model';
@@ -138,33 +139,43 @@ function createCaptureContext(input: {
   });
 }
 
+const logger = loggerService.withContext('AiService');
+
 function createProviderCallHandler(
   context: AiUsageCaptureContext,
   recorder: AiServiceDependencies['aiUsageRecord'],
 ): RuntimeProviderCallHandler {
   return (event: RuntimeProviderCallEvent) => {
-    void recorder.recordInvocation({
-      requestId: event.requestId,
-      context,
-      modality: event.modality,
-      ...(event.modality === 'image' && event.usage
-        ? {
-            usage: {
-              ...(event.usage.inputTokens !== undefined
-                ? { inputTokens: event.usage.inputTokens }
-                : {}),
-              ...(event.usage.outputTokens !== undefined
-                ? { outputTokens: event.usage.outputTokens }
-                : {}),
-              ...(event.usage.totalTokens !== undefined
-                ? { totalTokens: event.usage.totalTokens }
-                : {}),
-            },
-          }
-        : {}),
-      ...(event.modality === 'image' ? { imageCount: event.imageCount } : {}),
-      metrics: event.metrics,
-      completedAt: event.completedAt,
+    void Promise.resolve(
+      recorder.recordInvocation({
+        requestId: event.requestId,
+        context,
+        modality: event.modality,
+        ...(event.modality === 'image' && event.usage
+          ? {
+              usage: {
+                ...(event.usage.inputTokens !== undefined
+                  ? { inputTokens: event.usage.inputTokens }
+                  : {}),
+                ...(event.usage.outputTokens !== undefined
+                  ? { outputTokens: event.usage.outputTokens }
+                  : {}),
+                ...(event.usage.totalTokens !== undefined
+                  ? { totalTokens: event.usage.totalTokens }
+                  : {}),
+              },
+            }
+          : {}),
+        ...(event.modality === 'image' ? { imageCount: event.imageCount } : {}),
+        metrics: event.metrics,
+        completedAt: event.completedAt,
+      }),
+    ).catch((error: unknown) => {
+      logger.warn('Failed to record AI invocation usage', error as Error, {
+        operation: 'ai.usage.record',
+        providerId: context.providerId,
+        modelId: context.modelId,
+      });
     });
   };
 }
@@ -228,6 +239,13 @@ export class AiService extends BaseService {
             ?.endpointTypes,
         getVertexAccessToken: (input, signal) =>
           this.services.vertexAuth.getAccessToken({ ...input, providerId: provider.id }, signal),
+        diagnostics: (diagnostic) => {
+          logger.warn('Provider model list diagnostic', diagnostic.error as Error, {
+            operation: 'provider.list_models',
+            code: diagnostic.code,
+            providerId: diagnostic.providerId,
+          });
+        },
       },
       request.requestOptions?.signal,
       { throwOnError: request.throwOnError },
