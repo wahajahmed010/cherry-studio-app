@@ -208,6 +208,7 @@ export type Interpolations = {
   'plugins.connectSuccess': 'name';
   'plugins.connectTitle': 'name';
   'plugins.disconnectTitle': 'name';
+  'recovery.diagnostics.uploaded': 'reportId';
   'remoteAgent.connected': 'name';
   'remoteAgent.downloading': 'progress';
   'remoteAgent.form.action.allowAlwaysHost': 'host';

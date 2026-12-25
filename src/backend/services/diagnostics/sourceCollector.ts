@@ -106,7 +106,11 @@ export function projectDiagnosticLine(
           : undefined
         : projectDiagnosticTrace(value);
     if (!record) return 'malformed' as const;
-    if (kind === 'logs' && !matchesDiagnosticLogProfile(record.environment, scope.profileId))
+    if (
+      kind === 'logs' &&
+      !matchesDiagnosticLogProfile(record.environment, scope.profileId) &&
+      !(scope.includeUnattributed && record.environment?.profileId === undefined)
+    )
       return undefined;
     const timestamp =
       'timestamp' in record ? Date.parse(record.timestamp) : (record.endedAt ?? record.startedAt);
